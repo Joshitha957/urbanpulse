@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Urban Pulse</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .factor-item {
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+        }
+        .factor-item:hover {
+            transform: translateX(5px);
+        }
+        .factor-item.active {
+            background-color: #e5e7eb;
+            color: #1f2937;
+            font-weight: 600;
+        }
+        .recommendation-list li {
+            position: relative;
+            padding-left: 1.5rem;
+        }
+        .recommendation-list li::before {
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+        .recommendation-list li.air-quality::before {
+            content: '🌬';
+        }
+        .recommendation-list li.heat-waves::before {
+            content: '☀';
+        }
+        /* Custom scrollbar for recommendations */
+        .scrollbar-custom::-webkit-scrollbar {
+            width: 8px;
+        }
+        .scrollbar-custom::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        .scrollbar-custom::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        .scrollbar-custom::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex flex-col h-screen">
+
+    <!-- Main Container -->
+    <div class="flex-grow flex flex-col p-6 space-y-6">
+
+        <!-- Header and Search Bar -->
+        <header class="flex flex-col md:flex-row justify-between items-center bg-white p-4 md:p-6 rounded-2xl shadow-lg border border-gray-200">
+            <h1 class="text-2xl md:text-3xl font-bold text-gray-800 text-center mb-4 md:mb-0">Urban Pulse</h1>
+            <div class="relative w-full md:w-1/3">
+                <input type="text" id="citySearch" placeholder="Search for a city..." class="w-full pl-10 pr-4 py-3 text-gray-700 bg-gray-50 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors duration-200">
+                <svg xmlns="http://www.w3.org/2000/svg" class="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+            </div>
+            <ul id="citySearchResults" class="absolute z-10 top-full mt-2 w-full md:w-1/3 bg-white border border-gray-300 rounded-lg shadow-xl overflow-hidden hidden max-h-48 overflow-y-auto"></ul>
+        </header>
+
+        <!-- Dashboard Content -->
+        <main class="flex-grow flex flex-col md:flex-row gap-6">
+
+            <!-- Left Sidebar for Factors -->
+            <aside class="w-full md:w-1/4 bg-white p-6 rounded-2xl shadow-lg border border-gray-200 flex flex-col space-y-4">
+                <h2 class="text-xl font-semibold text-gray-700 mb-2">Environmental Factors</h2>
+                <div id="factors" class="space-y-2">
+                    <div class="factor-item p-4 bg-gray-50 rounded-xl shadow-sm hover:bg-gray-100 text-gray-600 active-factor" data-factor="air_quality">
+                        <span class="mr-2">🌬</span> Air Quality
+                    </div>
+                    <div class="factor-item p-4 bg-gray-50 rounded-xl shadow-sm hover:bg-gray-100 text-gray-600" data-factor="heat_waves">
+                        <span class="mr-2">☀</span> Heat Waves
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Main Dashboard View -->
+            <section id="dashboardContent" class="flex-grow bg-white p-6 rounded-2xl shadow-lg border border-gray-200">
+                <div class="text-center mb-8">
+                    <h2 class="text-2xl font-bold text-gray-800" id="cityName">Select a city to begin</h2>
+                    <p class="text-sm text-gray-500 mt-1">Data powered by mock NASA Earth observation data.</p>
+                </div>
+                
+                <!-- Data Display Cards -->
+                <div id="dataCards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <!-- Cards will be dynamically inserted here -->
+                </div>
+                
+                <!-- Recommendations Section -->
+                <div class="mt-8">
+                    <h3 class="text-xl font-semibold text-gray-700 mb-4">Sustainable Growth Recommendations</h3>
+                    <div id="recommendations" class="bg-gray-50 p-6 rounded-xl border border-gray-200 scrollbar-custom overflow-y-auto max-h-64">
+                        <p class="text-gray-500 text-center" id="recommendationsPlaceholder">Recommendations will appear here after you select a city.</p>
+                        <ul id="recommendationList" class="recommendation-list space-y-3 text-gray-700 text-lg"></ul>
+                    </div>
+                </div>
+
+            </section>
+        </main>
+    </div>
+
+    <script>
+        // Use your API key here. You can get a key from a service like the NASA Earthdata API.
+        const NASA_API_KEY = "fRCIuEitWD2exv5hT6VL6mQqlXltdZAWC3hAFRv1";
+        
+        // This application uses mock data for demonstration purposes
+        // as we cannot include a valid API key.
+        const cityData = {
+            'New York': { 
+                air_quality: { value: 'Poor', percentage: '68%', gases: [{ name: 'CO', percentage: '25%' }, { name: 'NO2', percentage: '18%' }, { name: 'SO2', percentage: '10%' }, { name: 'O3', percentage: '15%' }] }, 
+                heat_waves: { value: 'High', percentage: '75%' } 
+            },
+            'Los Angeles': { 
+                air_quality: { value: 'Fair', percentage: '45%', gases: [{ name: 'CO', percentage: '15%' }, { name: 'NO2', percentage: '12%' }, { name: 'SO2', percentage: '8%' }, { name: 'O3', percentage: '10%' }] }, 
+                heat_waves: { value: 'Medium', percentage: '40%' } 
+            },
+            'Chicago': { 
+                air_quality: { value: 'Good', percentage: '22%', gases: [{ name: 'CO', percentage: '5%' }, { name: 'NO2', percentage: '7%' }, { name: 'SO2', percentage: '4%' }, { name: 'O3', percentage: '6%' }] }, 
+                heat_waves: { value: 'Low', percentage: '15%' } 
+            },
+            'Phoenix': { 
+                air_quality: { value: 'Fair', percentage: '40%', gases: [{ name: 'CO', percentage: '10%' }, { name: 'NO2', percentage: '15%' }, { name: 'SO2', percentage: '5%' }, { name: 'O3', percentage: '10%' }] }, 
+                heat_waves: { value: 'High', percentage: '90%' } 
+            },
+            'Seattle': { 
+                air_quality: { value: 'Good', percentage: '15%', gases: [{ name: 'CO', percentage: '3%' }, { name: 'NO2', percentage: '5%' }, { name: 'SO2', percentage: '2%' }, { name: 'O3', percentage: '5%' }] }, 
+                heat_waves: { value: 'Low', percentage: '20%' } 
+            },
+            'Houston': { 
+                air_quality: { value: 'Poor', percentage: '60%', gases: [{ name: 'CO', percentage: '20%' }, { name: 'NO2', percentage: '15%' }, { name: 'SO2', percentage: '10%' }, { name: 'O3', percentage: '15%' }] }, 
+                heat_waves: { value: 'High', percentage: '80%' } 
+            },
+            'San Francisco': { 
+                air_quality: { value: 'Excellent', percentage: '10%', gases: [{ name: 'CO', percentage: '2%' }, { name: 'NO2', percentage: '3%' }, { name: 'SO2', percentage: '1%' }, { name: 'O3', percentage: '4%' }] }, 
+                heat_waves: { value: 'Low', percentage: '5%' } 
+            },
+            'Miami': { 
+                air_quality: { value: 'Fair', percentage: '35%', gases: [{ name: 'CO', percentage: '10%' }, { name: 'NO2', percentage: '10%' }, { name: 'SO2', percentage: '5%' }, { name: 'O3', percentage: '10%' }] }, 
+                heat_waves: { value: 'High', percentage: '70%' } 
+            },
+            'Hyderabad': { 
+                air_quality: { value: 'Fair', percentage: '30%', gases: [{ name: 'CO', percentage: '10%' }, { name: 'NO2', percentage: '8%' }, { name: 'SO2', percentage: '5%' }, { name: 'O3', percentage: '7%' }] }, 
+                heat_waves: { value: 'High', percentage: '85%' } 
+            }
+        };
+
+        const citySearchInput = document.getElementById('citySearch');
+        const citySearchResults = document.getElementById('citySearchResults');
+        const cityNameElement = document.getElementById('cityName');
+        const dataCardsContainer = document.getElementById('dataCards');
+        const recommendationList = document.getElementById('recommendationList');
+        const recommendationsPlaceholder = document.getElementById('recommendationsPlaceholder');
+        const factorItems = document.querySelectorAll('.factor-item');
+
+        let currentCity = 'Hyderabad'; // Default city to display on load
+        let activeFactor = 'air_quality'; // Default active factor
+
+        // Function to generate a random data object for a new city
+        function generateRandomData() {
+            const airQualityValues = ['Excellent', 'Good', 'Fair', 'Poor'];
+            const heatWaveValues = ['Low', 'Medium', 'High'];
+
+            const randomAirQualityValue = airQualityValues[Math.floor(Math.random() * airQualityValues.length)];
+            const randomAirQualityPercentage = Math.floor(Math.random() * 81) + 10;
+            
+            const randomHeatWaveValue = heatWaveValues[Math.floor(Math.random() * heatWaveValues.length)];
+            const randomHeatWavePercentage = Math.floor(Math.random() * 81) + 10;
+            
+            // Generate random percentages for gases
+            const gasPercentages = [
+                { name: 'CO', percentage: ${Math.floor(Math.random() * 20) + 5}% },
+                { name: 'NO2', percentage: ${Math.floor(Math.random() * 15) + 5}% },
+                { name: 'SO2', percentage: ${Math.floor(Math.random() * 10) + 2}% },
+                { name: 'O3', percentage: ${Math.floor(Math.random() * 15) + 5}% }
+            ];
+
+            return {
+                air_quality: {
+                    value: randomAirQualityValue,
+                    percentage: ${randomAirQualityPercentage}%,
+                    gases: gasPercentages
+                },
+                heat_waves: {
+                    value: randomHeatWaveValue,
+                    percentage: ${randomHeatWavePercentage}%
+                }
+            };
+        }
+
+        // Function to fetch data from a real API
+        async function fetchCityData(city) {
+            // NOTE: This URL is a hypothetical example. You would need to find a real API endpoint.
+            const url = https://api.nasa.gov/earth-data?city=${encodeURIComponent(city)}&api_key=${NASA_API_KEY};
+            console.log('Fetching data from API:', url);
+            
+            try {
+                const response = await fetch(url);
+                if (!response.ok) {
+                    throw new Error(API returned status ${response.status});
+                }
+                const data = await response.json();
+                console.log('API data received:', data);
+                // Return a simplified data structure that matches the mock data
+                // so the rest of the application can handle it.
+                return {
+                    air_quality: {
+                        value: data.air_quality_index,
+                        percentage: data.air_quality_percentage,
+                        gases: data.gas_composition
+                    },
+                    heat_waves: {
+                        value: data.heat_wave_severity,
+                        percentage: data.heat_wave_percentage
+                    }
+                };
+            } catch (error) {
+                console.error('Error fetching data from API:', error);
+                return null; // Return null on error so the app can fall back to mock data
+            }
+        }
+
+
+        // Function to render the dashboard for a selected city
+        async function renderDashboard(city, factor = activeFactor) {
+            console.log('Rendering dashboard for:', city, 'with factor:', factor);
+
+            let data;
+            
+            // First, try to fetch data from the API
+            // NOTE: This will only work if you provide a valid API key and endpoint
+            data = await fetchCityData(city);
+            
+            // If the API call fails, fall back to the mock data
+            if (!data) {
+                data = cityData[city];
+                if (!data) {
+                    console.log('City not found in mock data. Generating random data.');
+                    data = generateRandomData();
+                    cityData[city] = data;
+                }
+            }
+
+            currentCity = city;
+            activeFactor = factor;
+            cityNameElement.textContent = city;
+            
+            let cardContent = '';
+            const factorData = data[activeFactor];
+
+            if (activeFactor === 'air_quality') {
+                const gasList = factorData.gases.map(gas => `
+                    <div class="flex items-center justify-between text-sm text-gray-600">
+                        <span>${gas.name}</span>
+                        <span class="font-medium">${gas.percentage}</span>
+                    </div>
+                `).join('');
+
+                cardContent = `
+                    <div class="bg-gray-50 p-4 md:p-6 rounded-xl border border-gray-200 shadow-sm">
+                        <h4 class="text-md md:text-lg font-semibold text-gray-700">AIR QUALITY</h4>
+                        <div class="mt-2 text-xl md:text-2xl font-bold text-gray-900">${factorData.value}</div>
+                        <div class="text-sm text-gray-500 mt-1 mb-4">(${factorData.percentage} affected)</div>
+                        <div class="space-y-2">
+                            <h5 class="text-sm font-semibold text-gray-600">Gas Composition</h5>
+                            ${gasList}
+                        </div>
+                    </div>
+                `;
+            } else if (activeFactor === 'heat_waves') {
+                cardContent = `
+                    <div class="bg-gray-50 p-4 md:p-6 rounded-xl border border-gray-200 shadow-sm">
+                        <h4 class="text-md md:text-lg font-semibold text-gray-700">HEAT WAVES</h4>
+                        <div class="mt-2 text-xl md:text-2xl font-bold text-gray-900">${factorData.value}</div>
+                        <div class="text-sm text-gray-500 mt-1">(${factorData.percentage} affected)</div>
+                    </div>
+                `;
+            }
+
+            dataCardsContainer.innerHTML = cardContent;
+            renderRecommendations(data, activeFactor);
+        }
+
+        // Function to generate recommendations based on data and active factor
+        function renderRecommendations(data, factor) {
+            recommendationList.innerHTML = '';
+            const recs = [];
+
+            if (factor === 'air_quality') {
+                const airQualityValue = data.air_quality.value;
+                if (airQualityValue === 'Excellent') {
+                    recs.push({ text: 'Promote public transportation and electric vehicles to maintain excellent air quality.', factor: 'air-quality' });
+                } else if (airQualityValue === 'Good') {
+                    recs.push({ text: 'Invest in green roofs and vertical gardens to absorb pollutants and improve aesthetics.', factor: 'air-quality' });
+                } else if (airQualityValue === 'Fair') {
+                    recs.push({ text: 'Implement stricter emission standards for industrial zones and commercial vehicles.', factor: 'air-quality' });
+                } else if (airQualityValue === 'Poor') {
+                    recs.push({ text: 'Plant more trees to improve air quality.', factor: 'air-quality' });
+                    recs.push({ text: 'Launch a public awareness campaign on reducing personal carbon footprints.', factor: 'air-quality' });
+                }
+            } else if (factor === 'heat_waves') {
+                const heatWavesValue = data.heat_waves.value;
+                if (heatWavesValue === 'High') {
+                    recs.push({ text: 'Plant more trees in hot areas to create shade and reduce the urban heat island effect.', factor: 'heat-waves' });
+                    recs.push({ text: 'Promote public cooling centers and splash pads during peak heat hours.', factor: 'heat-waves' });
+                } else if (heatWavesValue === 'Medium') {
+                    recs.push({ text: 'Develop and promote urban parks and recreational areas to provide green spaces for the community.', factor: 'heat-waves' });
+                }
+            }
+            
+            recommendationsPlaceholder.classList.add('hidden');
+            if (recs.length === 0) {
+                recommendationsPlaceholder.textContent = 'No specific recommendations at this time. Data looks great!';
+                recommendationsPlaceholder.classList.remove('hidden');
+            } else {
+                recs.forEach(rec => {
+                    const li = document.createElement('li');
+                    li.textContent = rec.text;
+                    li.classList.add(rec.factor);
+                    recommendationList.appendChild(li);
+                });
+            }
+        }
+        
+        // Add click listeners to factor items
+        factorItems.forEach(item => {
+            item.addEventListener('click', () => {
+                // Remove 'active' class from all factor items
+                factorItems.forEach(i => i.classList.remove('active'));
+                
+                // Add 'active' class to the clicked item
+                item.classList.add('active');
+                
+                // Update the dashboard with the new active factor
+                const newFactor = item.getAttribute('data-factor');
+                renderDashboard(currentCity, newFactor);
+            });
+        });
+
+        // Search bar functionality
+        citySearchInput.addEventListener('input', (e) => {
+            const query = e.target.value.toLowerCase();
+            citySearchResults.innerHTML = '';
+
+            if (query.length > 0) {
+                const filteredCities = Object.keys(cityData).filter(city =>
+                    city.toLowerCase().includes(query)
+                );
+
+                if (filteredCities.length > 0) {
+                    filteredCities.forEach(city => {
+                        const li = document.createElement('li');
+                        li.textContent = city;
+                        li.classList.add('p-3', 'hover:bg-gray-100', 'cursor-pointer', 'transition-colors', 'duration-150');
+                        li.addEventListener('click', () => {
+                            renderDashboard(city);
+                            citySearchInput.value = city;
+                            citySearchResults.classList.add('hidden');
+                        });
+                        citySearchResults.appendChild(li);
+                    });
+                    citySearchResults.classList.remove('hidden');
+                } else {
+                    citySearchResults.classList.add('hidden');
+                }
+            } else {
+                citySearchResults.classList.add('hidden');
+            }
+        });
+
+        // Handle search on Enter key press
+        citySearchInput.addEventListener('keypress', async (e) => {
+            if (e.key === 'Enter') {
+                const query = citySearchInput.value;
+                if (query.trim() !== '') {
+                    console.log('Enter key pressed. Searching for:', query);
+                    await renderDashboard(query.trim());
+                    citySearchResults.classList.add('hidden');
+                }
+            }
+        });
+        
+        // Hide search results when clicking outside
+        document.addEventListener('click', (e) => {
+            if (!citySearchInput.contains(e.target) && !citySearchResults.contains(e.target)) {
+                citySearchResults.classList.add('hidden');
+            }
+        });
+
+        // Initialize dashboard on load
+        document.addEventListener('DOMContentLoaded', () => {
+            renderDashboard(currentCity);
+        });
+    </script>
+</body>
+</html>
